@@ -1,13 +1,49 @@
 :root {
-  font-family: Arial, sans-serif;
-  color: black;
-  background: white;
+  --navy: #0c2f5a;
+  --footer: #0a2240;
+  --red: #a8232f;
+  --red-hover: #881c27;
+  --ink: #1b2430;
+  --muted: #526071;
+  --line: #d6dbe2;
+  --light: #f1f3f6;
+  --link: #10477f;
+  --heading: "Montserrat", system-ui, sans-serif;
   color-scheme: light;
+  color: var(--ink);
+  background: #fff;
+  font: 1rem/1.6 "Public Sans", system-ui, sans-serif;
 }
-body {
-  margin: 20px;
-  line-height: 1.5;
-}
-main { max-width: 960px; }
+
+:root[data-large-text="true"] { font-size: 120%; }
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+#root { display: flex; min-height: 100vh; flex-direction: column; }
+main { flex: 1; min-width: 0; }
+a { color: var(--link); text-underline-offset: .18em; overflow-wrap: anywhere; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid #b76b08; outline-offset: 3px; }
+main:focus { outline: none; }
+h1, h2, h3, h4 { color: var(--navy); font-family: var(--heading); line-height: 1.22; }
+h1 { margin: 0 0 .5em; font-size: clamp(1.9rem, 3.4vw, 2.5rem); font-weight: 800; }
+h2 { margin: 0 0 .6em; font-size: 1.35rem; }
+h3 { font-size: 1.13rem; }
+h4 { font-size: 1rem; }
+p { margin: .5em 0 1em; }
+ul { padding-inline-start: 1.35rem; }
 button, input, select { font: inherit; }
-input, select { max-width: 100%; box-sizing: border-box; }
+button, select, summary { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .75; }
+label, legend { font-weight: 600; }
+input:not([type="checkbox"]), select {
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: .45rem .65rem;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #7b8898;
+  border-radius: 4px;
+}
+input[type="checkbox"] { width: 1.15rem; height: 1.15rem; accent-color: var(--navy); }
