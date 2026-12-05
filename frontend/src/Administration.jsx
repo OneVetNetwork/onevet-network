@@ -138,7 +138,7 @@ function CatalogEditor({ collection, record, organizations, categories, token, o
     <h3>{record.id ? 'Edit' : 'Add'} {noun}</h3>
     <form className="stack-form admin-editor" onSubmit={save}>
       <Input label="Name" name="name" value={record.name} required maxLength={category ? 100 : 180} />
-      {category ? <Input label="URL slug" name="slug" value={record.slug} required maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*" /> : <>
+      {category ? <Input label="URL slug" name="slug" value={record.slug} required maxLength={100} pattern="[a-z0-9]+([_\-][a-z0-9]+)*" /> : <>
         {!program && <Select label="Organization type" name="organization_type" value={record.organization_type || 'nonprofit'} options={organizationTypes} />}
         {fullProgram && <div className="admin-fields">
           <Select label="Organization" name="organization_id" value={record.organization_id ?? ''}

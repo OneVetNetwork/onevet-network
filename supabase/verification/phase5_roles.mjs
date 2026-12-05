@@ -49,7 +49,7 @@ await db.exec(`
 `)
 await db.exec(await readFile('supabase/migrations/20261103222229_remote_schema.sql', 'utf8'))
 await db.exec(`
-  insert into public.service_categories(slug,name) values ('housing','Housing');
+  insert into public.service_categories(slug,name) values ('housing','Housing'), ('behavioral_health','Behavioral Health');
   insert into public.organizations(name,organization_type) values ('Example nonprofit','nonprofit');
   insert into public.programs(name,organization_id,status) values ('Housing program',1,'published'),
     ('Archived program',1,'archived'), ('Unrelated program',1,'published');
@@ -125,8 +125,13 @@ await login(admin)
 const { id: org } = await adminWrite('save_organization',null,{name:'New nonprofit',organization_type:'nonprofit'})
 await adminWrite('save_organization',org,{name:'Edited nonprofit',organization_type:'nonprofit',website_url:'https://example.test'})
 assert.ok((await adminRecords('organizations')).some(item => item.id === org && item.name === 'Edited nonprofit'))
-const { id: category } = await adminWrite('save_category',null,{name:'Transportation',slug:'transport'})
-await adminWrite('save_category',category,{name:'Transportation assistance',slug:'transport'})
+const behavioralHealth = (await adminRecords('categories')).find(item => item.slug === 'behavioral_health')
+const behavioralUpdate = {name:'Behavioral Health Services',slug:behavioralHealth.slug}
+assert.deepEqual(await adminWrite('save_category',behavioralHealth.id,behavioralUpdate), {id:behavioralHealth.id})
+assert.deepEqual((await adminRecords('categories')).find(item => item.id === behavioralHealth.id),
+  {id:behavioralHealth.id,...behavioralUpdate})
+const { id: category } = await adminWrite('save_category',null,{name:'Transportation',slug:'transportation-assistance'})
+await adminWrite('save_category',category,{name:'Transportation assistance',slug:'transportation-assistance'})
 assert.ok((await adminRecords('categories')).some(item => item.id === category && item.name === 'Transportation assistance'))
 const program = {
   name:'New program', organization_id:org, program_type:'service', delivery_mode:'online',

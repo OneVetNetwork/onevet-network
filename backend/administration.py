@@ -29,7 +29,7 @@ class OrganizationInput(CatalogContact):
 
 class CategoryInput(AdminInput):
     name: str = Field(min_length=1, max_length=100)
-    slug: str = Field(min_length=1, max_length=100, pattern=r'^[a-z0-9]+(-[a-z0-9]+)*$')
+    slug: str = Field(min_length=1, max_length=100, pattern=r'^[a-z0-9]+([-_][a-z0-9]+)*$')
 
 
 StateCode = Annotated[str, Field(pattern=r'^[A-Z]{2}$')]

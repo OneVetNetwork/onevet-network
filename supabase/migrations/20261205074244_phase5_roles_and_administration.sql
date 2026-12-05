@@ -150,7 +150,7 @@ begin
       end if;
     when 'save_category' then
       category := jsonb_populate_record(null::public.service_categories, p_data);
-      if nullif(btrim(category.name), '') is null or category.slug is null or category.slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$' then
+      if nullif(btrim(category.name), '') is null or category.slug is null or category.slug !~ '^[a-z0-9]+([-_][a-z0-9]+)*$' then
         raise invalid_parameter_value;
       end if;
       if p_id is null then

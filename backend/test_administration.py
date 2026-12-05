@@ -110,6 +110,20 @@ class AdministrationTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/admin/programs', user=ADMIN,
                                       json={**program, 'application_url': 'javascript:bad'}).status_code, 422)
 
+    def test_category_slug_accepts_underscores_and_hyphens(self):
+        for slug in ('behavioral_health', 'behavioral-health', 'behavioral_health-support'):
+            with self.subTest(slug=slug):
+                payload = {'name': 'Behavioral Health Services', 'slug': slug}
+                response = self.request('PUT', '/api/admin/categories/3', user=ADMIN, json=payload)
+                self.assertEqual(response.json(), {'id': 3})
+                self.assertEqual(self.calls[-1], (ADMIN, 'admin_write', {
+                    'p_action': 'save_category', 'p_id': 3, 'p_data': payload,
+                }))
+
+        response = self.request('PUT', '/api/admin/categories/3', user=ADMIN,
+                                json={'name': 'Behavioral Health', 'slug': 'behavioral health'})
+        self.assertEqual(response.status_code, 422)
+
     def test_referral_consent_view_update_and_revoke(self):
         consent = f'/api/assessments/7/referral-access/{CASE_MANAGER}'
         progress = '/api/shared-referrals/7'
