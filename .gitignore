@@ -5,6 +5,12 @@ node_modules/
 .env
 .env.*
 !.env.example
+.envrc
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Build outputs
 dist/
@@ -22,6 +28,12 @@ Thumbs.db
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
-# Vercel local project metadata
+# Local platform and browser state
 .vercel/
+/.sf/
+/supabase/.temp/
+/supabase/.branches/
+/.playwright-mcp/
+*.har

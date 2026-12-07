@@ -42,6 +42,16 @@ class ApiTests(unittest.TestCase):
             os.environ['SUPABASE_PUBLISHABLE_KEY'] = key
             self.assertEqual(self.client.get('/api/categories').status_code, 503)
 
+    def test_local_http_origin_and_invalid_origins(self):
+        with patch.dict(os.environ, {'SUPABASE_PUBLISHABLE_KEY': 'sb_publishable_test'}):
+            for local in ('http://127.0.0.1:54321', 'http://localhost:54321', 'http://[::1]:54321'):
+                with patch.dict(os.environ, {'SUPABASE_URL': local}):
+                    self.assertEqual(main.supabase_config()[0], local)
+            for invalid in ('http://example.test', 'http://127.0.0.1.example.test', 'http://localhost@example.test',
+                            'https://example.test/api', 'https://[broken'):
+                with patch.dict(os.environ, {'SUPABASE_URL': invalid}):
+                    self.assertEqual(self.client.get('/api/categories').status_code, 503)
+
     def test_cors_and_read_only_routes(self):
         response = self.client.get('/api/health', headers={'Origin': 'http://localhost:5173'})
         self.assertEqual(response.headers['access-control-allow-origin'], 'http://localhost:5173')
@@ -76,6 +86,15 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(query.call_args.args[1]['status'], 'eq.published')
             self.assertIn('organizations(', query.call_args.args[1]['select'])
 
+    def test_homepage_limit_keeps_filtering_complete(self):
+        other = {**ORGANIZATION, 'id': 2, 'name': 'Second organization', 'programs': []}
+        with patch.object(main, 'read_table', AsyncMock(return_value=[copy.deepcopy(other), copy.deepcopy(ORGANIZATION)])) as query:
+            self.assertEqual(len(self.client.get('/api/organizations?limit=1').json()), 1)
+            self.assertEqual(query.call_args.args[1]['limit'], 1)
+            result = self.client.get('/api/organizations?limit=1&q=oakland').json()
+            self.assertEqual([row['id'] for row in result], [1])
+            self.assertNotIn('limit', query.call_args.args[1])
+
     def request_with_transport(self, handler, key='sb_publishable_test'):
         os.environ['SUPABASE_URL'] = 'https://example.supabase.co'
         os.environ['SUPABASE_PUBLISHABLE_KEY'] = key
@@ -108,6 +127,102 @@ class ApiTests(unittest.TestCase):
         def timeout(request):
             raise httpx.ReadTimeout('private-upstream-detail')
         self.assertEqual(self.request_with_transport(timeout).status_code, 502)
+
+class ProfileApiTests(unittest.TestCase):
+    user_id = '9c1ca51a-f90b-4c7a-9203-64324bc99785'
+    headers = {'Authorization': 'Bearer signed-in-user-token'}
+    fields = {
+        'first_name': 'Casey', 'last_name': 'Example', 'service_branch': 'navy',
+        'preferred_state_code': 'CA', 'local_only': True, 'nonprofit_only': False,
+    }
+
+    def setUp(self):
+        environment = patch.dict(os.environ, {
+            'SUPABASE_URL': 'https://example.supabase.co', 'SUPABASE_PUBLISHABLE_KEY': 'sb_publishable_test',
+        })
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.client = TestClient(main.app)
+        self.addCleanup(self.client.close)
+
+    def request_with_transport(self, handler, method='GET', path='/api/profile', **kwargs):
+        transport = httpx.MockTransport(handler)
+        with patch.object(main.httpx, 'AsyncClient', side_effect=lambda **options: REAL_ASYNC_CLIENT(transport=transport, **options)):
+            return self.client.request(method, path, **kwargs)
+
+    def verified_user(self):
+        return httpx.Response(200, json={'id': self.user_id, 'email': 'casey@example.com', 'email_confirmed_at': '2026-12-04T01:00:00Z'})
+
+    def test_missing_or_rejected_access_token(self):
+        self.assertEqual(self.client.get('/api/profile').status_code, 401)
+        self.assertEqual(self.client.patch('/api/profile', json=self.fields).status_code, 401)
+
+        def upstream(request):
+            self.assertEqual(request.url.path, '/auth/v1/user')
+            return httpx.Response(401, json={'message': 'internal auth error'})
+
+        response = self.request_with_transport(upstream, headers=self.headers)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers['www-authenticate'], 'Bearer')
+        self.assertNotIn('internal auth error', response.text)
+
+    def test_unconfirmed_user_cannot_read_profile(self):
+        def upstream(request):
+            self.assertEqual(request.url.path, '/auth/v1/user')
+            return httpx.Response(200, json={'id': self.user_id, 'email': 'casey@example.com'})
+
+        self.assertEqual(self.request_with_transport(upstream, headers=self.headers).status_code, 403)
+
+    def test_get_uses_verified_identity_and_forwards_user_token(self):
+        calls = []
+
+        def upstream(request):
+            calls.append(request.url.path)
+            self.assertEqual(request.headers['Authorization'], self.headers['Authorization'])
+            self.assertEqual(request.headers['apikey'], 'sb_publishable_test')
+            if request.url.path == '/auth/v1/user':
+                return self.verified_user()
+            self.assertEqual(request.url.params['id'], f'eq.{self.user_id}')
+            return httpx.Response(200, json=[{**self.fields, 'email': 'casey@example.com'}])
+
+        response = self.request_with_transport(upstream, path='/api/profile?id=some-other-user', headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['cache-control'], 'private, no-store')
+        self.assertEqual(response.json()['first_name'], 'Casey')
+        self.assertEqual(calls, ['/auth/v1/user', '/rest/v1/user_profiles'])
+
+    def test_patch_writes_only_allowed_fields(self):
+        def upstream(request):
+            if request.url.path == '/auth/v1/user':
+                return self.verified_user()
+            self.assertEqual(request.url.path, '/rest/v1/user_profiles')
+            self.assertEqual(request.method, 'PATCH')
+            self.assertEqual(request.url.params['id'], f'eq.{self.user_id}')
+            self.assertEqual(request.headers['Prefer'], 'return=representation')
+            self.assertEqual(json.loads(request.content), self.fields)
+            return httpx.Response(200, json=[self.fields])
+
+        response = self.request_with_transport(upstream, method='PATCH', headers=self.headers, json=self.fields)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['local_only'])
+
+    def test_rejects_privileged_or_private_fields_and_invalid_data(self):
+        for values in ({'account_role': 'admin'}, {'id': 'another-user'}, {'email': 'other@example.com'},
+                       {'disability_rating': '50%'}, {'service_branch': 'invalid'}, {'preferred_state_code': 'X'},
+                       {'first_name': ' '}, {'local_only': 'true'}):
+            with self.subTest(values=values):
+                response = self.client.patch('/api/profile', headers=self.headers, json={**self.fields, **values})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json(), {'detail': 'Enter a first and last name and choose valid profile preferences.'})
+
+    def test_cors_allows_authenticated_profile_preflight_on_localhost(self):
+        headers = {'Access-Control-Request-Method': 'PATCH', 'Access-Control-Request-Headers': 'authorization,content-type'}
+        permitted = self.client.options('/api/profile', headers={**headers, 'Origin': 'http://localhost:5173'})
+        self.assertEqual(permitted.status_code, 200)
+        self.assertIn('Authorization', permitted.headers['Access-Control-Allow-Headers'])
+        denied = self.client.options('/api/profile', headers={**headers, 'Origin': 'https://untrusted.example'})
+        self.assertNotIn('Access-Control-Allow-Origin', denied.headers)
+
 
 if __name__ == '__main__':
     unittest.main()

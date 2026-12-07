@@ -2,7 +2,7 @@
 
 Use the existing [onevet-network-csusm project](https://vercel.com/thiagolin3-1231/onevet-network-csusm), connected to `OneVetNetwork/onevet-network`. Do not create a new project, reconnect the repository, move the domains, or reinstall the Supabase integration.
 
-This configuration follows the current [`services` model](https://vercel.com/docs/services), which is in beta. It does not use the older `experimentalServices` / `routePrefix` configuration.
+This configuration follows the current [`services` model](https://vercel.com/docs/services). Use the [release guide](release.md) for the environment and approval checklist.
 
 ## Configuration files
 
@@ -15,15 +15,15 @@ This configuration follows the current [`services` model](https://vercel.com/doc
 
 | Request | Destination |
 | --- | --- |
-| `/api/health`, `/api/organizations`, `/api/organizations/123`, `/api/programs`, `/api/categories` | FastAPI; original `/api/` prefix is preserved |
+| `/api/health`, `/api/programs`, and other implemented `/api/*` routes | FastAPI, with the original `/api/` prefix |
 | `/api/anything-else` | FastAPI's 404, not the React HTML page |
 | `/docs`, `/openapi.json` | FastAPI documentation and schema |
-| `/`, `/programs`, `/profile`, `/about`, `/organizations/123` | Frontend service; its SPA rewrite serves `index.html` for deep links |
+| Directory, portal, account and administration pages | Frontend service, with `index.html` for deep links |
 | Existing `/assets/*` files | Frontend static build assets |
 
 The API rules precede the frontend catch-all. The SPA fallback belongs inside the frontend service so it cannot swallow API requests. See [Services routing](https://vercel.com/docs/services/routing) and the [service configuration reference](https://vercel.com/docs/services/config-reference).
 
-The current React application already defaults to same-origin `/api/*` requests in production and `http://127.0.0.1:8000` in Vite development. No application-code or CORS changes are needed for this configuration.
+React defaults to same-origin `/api/*` requests in production and `http://127.0.0.1:8000` in Vite development. Separate-origin deployments can set `CORS_ALLOWED_ORIGINS` on the backend to the exact HTTPS frontend origins.
 
 ## Manual dashboard setup before a future deployment
 
@@ -34,14 +34,16 @@ No dashboard settings are changed by editing these files. In the **existing** pr
 3. Disable old project-wide Build Command, Install Command, Output Directory, and Development Command overrides if present. Build settings belong to the services. The frontend settings are declared in `vercel.json`; let FastAPI use its framework defaults.
 4. Leave the Git connection, production branch, domains, integration, and deployment protection as they are. No DNS changes are needed.
 
-The connected project currently reports its framework as Vite. The connected read API did not return the Root Directory or build override values, so verify those fields manually rather than assuming they are already correct.
+The connected project reports framework `services`. Verify Root Directory and any build overrides in the dashboard before approval.
 
 In Settings > Environment Variables:
 
 - Keep the integration-provided **`SUPABASE_URL`** and **`SUPABASE_PUBLISHABLE_KEY`** available to the backend for the environments you intend to use. Their names are already configured for Development, Preview, and Production; no key values need to be copied into code or into `vercel.json`.
-- The backend uses the public read role and existing RLS policies. It rejects service-role/secret keys; it does not use the integration's database password or privileged keys.
+- The backend uses the public key for Supabase requests and forwards the verified user's access token for private profile requests. Supabase applies its RLS policies to both types of requests.
 - Leave **`VITE_API_BASE_URL` unset** in Preview and Production so each deployment calls its own backend at the same origin. In particular, do not set it to localhost or append `/api` (the application already includes that prefix).
-- Do not introduce `VITE_SUPABASE_*` variables. Vite exposes only `VITE_*` values to client code by default; keep database configuration on the server.
+- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the frontend build so it can use Supabase Auth. These values are public. Keep database passwords, secret keys, and service-role keys out of `VITE_*` variables. Follow the [release guide](release.md) for migration order and Auth setup.
+- Add `SUPABASE_RECOMMENDATION_WRITE_KEY` as a backend secret in the approved environments before enabling recommendation generation. The data API uses this key for the recommendation replacement operation. The [Phase 3 guide](phase3.md) documents migration order and verification.
+- For recommendation email, set `ONEVET_RESEND_API_KEY` as a backend secret and `ONEVET_EMAIL_FROM` as the verified sender. The [Phase 4 guide](phase4.md) documents delivery behavior.
 
 These are setup instructions only. Do not choose Deploy, Redeploy, or Promote until deployment is authorized. Pushing to the connected repository can automatically trigger a Vercel build; no push is needed to review this configuration.
 
@@ -73,12 +75,4 @@ npm run build
 
 After a future authorized deployment, verify `/api/health`, `/api/organizations`, `/docs`, direct navigation and refresh on `/programs` and `/organizations/{existing-id}`, and `/api/not-a-route` returning JSON 404. Confirm requests stay on the deployment origin. These hosted checks require deployment and are intentionally deferred.
 
-## Validation performed
-
-- Validated `vercel.json` against the current schema fetched from `https://openapi.vercel.sh/vercel.json`.
-- Checked service root folders, backend entrypoint/dependency files, 11 ingress path cases, and the frontend-only SPA fallback.
-- `npm run build` passed with Vite 8.3.5. The production bundle contains no localhost API URL.
-- All 11 existing API tests passed, including public-key handling, CORS, published-data queries, errors, and read-only routes.
-- Inspected environment-variable names and target environments through the connected Vercel API without decrypting key values. Both required backend variables are already present.
-
-These are local/schema checks, not an executed Vercel Services build or a hosted Supabase connection test. No deployment, push, merge, domain change, integration change, database write, or dashboard setting update was performed for this configuration-only request.
+See the [verification checklist](verification.md) for the scope of the final local and hosted checks.
