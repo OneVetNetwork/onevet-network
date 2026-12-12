@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "test:roles": "node supabase/verification/phase5_roles.mjs"
+    "test:roles": "node supabase/verification/check_database_roles.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",
