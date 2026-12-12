@@ -293,5 +293,5 @@ await query('delete from auth.sessions where user_id=$1',[admin])
 await login(admin)
 await assert.rejects(adminRecords('programs'),{code:'42501'})
 await db.close()
-console.log('Phase 5 PostgreSQL checks passed for roles, catalog rollback and archiving, reporting, consent, provider scope and deletion.')
+console.log('PostgreSQL checks passed for roles, catalog rollback and archiving, reporting, consent, provider scope and deletion.')
 
